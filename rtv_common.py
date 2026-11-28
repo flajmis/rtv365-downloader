@@ -20,7 +20,30 @@ BASE_DIR = Path(__file__).resolve().parent
 QUEUE_FILE = BASE_DIR / "queue.json"
 QUEUE_LOCK = BASE_DIR / "queue.lock"
 WORKER_LOCK = BASE_DIR / "worker.lock"
-DOWNLOAD_DIR = Path(os.environ.get("RTV_DOWNLOAD_DIR", BASE_DIR / "rtv"))
+CONFIG_FILE = BASE_DIR / "config.json"
+
+
+def load_config():
+    """Optional settings from config.json next to the scripts ({} if missing)."""
+    try:
+        cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"Cannot read {CONFIG_FILE}: {e}")
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"{CONFIG_FILE} must contain a JSON object")
+    return cfg
+
+
+def _download_dir():
+    """RTV_DOWNLOAD_DIR env var > config.json "download_dir" > ./rtv.
+    '~' is expanded; a relative path is relative to the scripts' folder."""
+    raw = os.environ.get("RTV_DOWNLOAD_DIR") or load_config().get("download_dir")
+    return (BASE_DIR / Path(str(raw)).expanduser()) if raw else BASE_DIR / "rtv"
+
+
+DOWNLOAD_DIR = _download_dir()
 
 # Library (show type) handling ------------------------------------------------
 HIDDEN_LIBRARIES = {"Reklame", "Napovedniki", "Nedefinirano", "Priporočamo"}

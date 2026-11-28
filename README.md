@@ -19,6 +19,15 @@ python3 rtv_worker.py          # download everything that is pending, one at a t
 
 ### `rtv_browse.py`
 Lists the libraries (Dokumentarne, Serije, Filmi, ...), then shows the videos of the chosen one, 30 per page.
+Some libraries have a second filter step (0 or Enter = all):
+
+| Library | Filter |
+|---|---|
+| Dokumentarne | Tuji dokumentarci, Dokumentarci – kulturno-umetniški |
+| Filmi | Slovenski filmi, Tuji filmi |
+| Serije | one entry per series (built from the live data); episodes are grouped by series and listed in watch order, seasons like `(II.)` merged into the main series |
+
+The fixed filters live in `SHOW_FILTERS` in `rtv_common.py`.
 Videos already in the queue are marked `[PENDING]`, `[DOWNLOADING]`, `[DOWNLOADED]`, `[FAILED]` or `[EXPIRED]` and cannot be selected again.
 
 | Input | Action |
@@ -29,7 +38,7 @@ Videos already in the queue are marked `[PENDING]`, `[DOWNLOADING]`, `[DOWNLOADE
 | `d` | add the selection to the queue |
 | `q` | quit without adding |
 
-Other options: `--library filmi` (skip the menu), `--queue` (show the queue), `--remove ID...` (remove rows; the only way rows ever disappear), `--retry ID...` (failed/expired -> pending).
+Other options: `--library filmi` (skip the menu), `--filter "tuji filmi"` (skip the filter menu: part of a filter or series name, or `all`), `--queue` (show the queue), `--remove ID...` (remove rows; the only way rows ever disappear), `--retry ID...` (failed/expired -> pending).
 
 ### `rtv_worker.py`
 Takes the oldest `pending` row, downloads it to `rtv/<library>/<Title>.mkv`, marks it `downloaded` and continues until nothing is pending. Rows are **never deleted**, so you will not queue the same video twice. Failures are stored as `failed` (with the error) and recordings that are gone/expired as `expired`.
@@ -43,8 +52,20 @@ Run it periodically, e.g. cron (`crontab -e`):
 ```
 
 ### Queue file
-`queue.json` (created on first use) holds one row per video: `id, title, library, broadcastDate, duration, expirationDate, url, status, added_at, downloaded_at, file, error`. You can edit it by hand while no tool is writing. Set `RTV_DOWNLOAD_DIR` to change the download root (default `./rtv`).
+`queue.json` (created on first use) holds one row per video: `id, title, library, broadcastDate, duration, expirationDate, url, status, added_at, downloaded_at, file, error`. You can edit it by hand while no tool is writing. See [Configuration](#configuration) to change the download root (default `./rtv`).
 Some recordings expire (the expiry date is shown in the list), so queue them before they vanish.
+
+## Configuration
+
+Copy `config.example.json` to `config.json` and edit it (`config.json` is git-ignored):
+
+```json
+{
+  "download_dir": "/mnt/media/rtv"
+}
+```
+
+`download_dir` is the download root; videos go to `<download_dir>/<library>/<Title>.mkv`. `~` is expanded and a relative path is relative to the scripts' folder. Default: `./rtv`. The `RTV_DOWNLOAD_DIR` environment variable, if set, overrides the file.
 
 ## Single video: `rtv.py`
 
