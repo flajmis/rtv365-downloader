@@ -3,6 +3,7 @@
 
   python3 rtv_browse.py                 interactive: pick library, browse newest->oldest, select
   python3 rtv_browse.py --library filmi skip the library menu (name, dir name or id)
+  python3 rtv_browse.py --library filmi --filter "tuji filmi"   also skip the filter menu
   python3 rtv_browse.py --queue         show the queue
   python3 rtv_browse.py --remove ID...  remove rows from the queue (only you remove rows)
   python3 rtv_browse.py --retry ID...   set failed/expired rows back to pending
@@ -66,16 +67,79 @@ def choose_library(libs, wanted=None):
             return libs[int(s) - 1]
 
 
-def browse(lib):
-    page, staged, seen = 1, {}, {}  # staged: global number -> recording
+def choose_show_filter(lib, wanted=None):
+    """Second filter layer -> (label, showIds) or (None, None) for the whole library."""
+    opts = rc.SHOW_FILTERS.get(lib["title"])
+    if not opts:
+        return None, None
+    if wanted:
+        for label, ids in opts:
+            if wanted.lower() in label.lower():
+                return label, ids
+        if wanted.lower() in ("all", "vse"):
+            return None, None
+        sys.exit(f"Unknown filter '{wanted}'. Available: " + ", ".join(l for l, _ in opts))
+    print(f"\nFilter {lib['title']}:")
+    print("   0. All")
+    for i, (label, _) in enumerate(opts, 1):
+        print(f"  {i:>2}. {label}")
     while True:
-        recs, hits = rc.search(lib["id"], page, PAGE_SIZE)
+        s = input("Select filter number (Enter = all, q to quit): ").strip()
+        if s.lower() in ("q", "quit"):
+            sys.exit(0)
+        if s in ("", "0"):
+            return None, None
+        if s.isdigit() and 1 <= int(s) <= len(opts):
+            return opts[int(s) - 1]
+
+
+def choose_series(lib, wanted=None):
+    """Serije: load the library, group episodes per series, let the user pick one (or all).
+    -> (label, flat episode list in grouped order)."""
+    print("Loading series ...")
+    groups = rc.group_series(rc.fetch_all(lib["id"]))
+    flat = lambda gs: [e for _, eps in gs for e in eps]
+    if wanted:
+        if wanted.lower() in ("all", "vse"):
+            return None, flat(groups)
+        hit = [g for g in groups if wanted.lower() in g[0].lower()]
+        if not hit:
+            sys.exit(f"Unknown series '{wanted}'. Available: " + ", ".join(n for n, _ in groups))
+        return hit[0][0] if len(hit) == 1 else wanted, flat(hit)
+    print(f"\nSeries in {lib['title']} (newest first):")
+    print("   0. All (grouped by series)")
+    for i, (name, eps) in enumerate(groups, 1):
+        print(f"  {i:>2}. {name}  ({len(eps)} ep.)")
+    while True:
+        s = input("Select series number (Enter = all, q to quit): ").strip()
+        if s.lower() in ("q", "quit"):
+            sys.exit(0)
+        if s in ("", "0"):
+            return None, flat(groups)
+        if s.isdigit() and 1 <= int(s) <= len(groups):
+            return groups[int(s) - 1][0], groups[int(s) - 1][1]
+
+
+def browse(lib, show_label=None, show_ids=None, items=None):
+    """items: preloaded, already ordered recordings (grouped view); otherwise paged from the API."""
+    page, staged, seen = 1, {}, {}  # staged: global number -> recording
+    title = f"{lib['title']}: {show_label}" if show_label else lib["title"]
+    while True:
+        if items is not None:
+            recs, hits = items[(page - 1) * PAGE_SIZE:page * PAGE_SIZE], len(items)
+        else:
+            recs, hits = rc.search(lib["id"], page, PAGE_SIZE, show_ids)
         pages = max(1, -(-hits // PAGE_SIZE))
         queue = {r["id"]: r["status"] for r in rc.read_queue()}
         offset = (page - 1) * PAGE_SIZE
-        print(f"\n== {lib['title']}  -  page {page}/{pages}  ({hits} videos, newest first) ==")
+        print(f"\n== {title}  -  page {page}/{pages}  "
+              f"({hits} videos, {'grouped by series' if items is not None else 'newest first'}) ==")
+        last = None
         for i, r in enumerate(recs, offset + 1):
             seen[i] = r
+            if items is not None and rc.series_name(r) != last:
+                last = rc.series_name(r)
+                print(f"  -- {last} --")
             st = queue.get(r["id"])
             mark = f"[{st.upper()}]" if st else ("[SELECTED]" if i in staged else "")
             line = (f"{i:>4}  {r.get('broadcastDate', '')[:10]}  {rc.display_title(r)[:60]:<60} "
@@ -146,6 +210,7 @@ def show_queue():
 def main():
     ap = argparse.ArgumentParser(description="Browse RTV 365 and queue videos for download")
     ap.add_argument("--library", help="library name, dir name or id (skips the menu)")
+    ap.add_argument("--filter", help="second-level filter, e.g. 'tuji filmi', or a series name for Serije (substring, or 'all')")
     ap.add_argument("--queue", action="store_true", help="show the queue and exit")
     ap.add_argument("--remove", nargs="+", metavar="ID", help="remove ids from the queue")
     ap.add_argument("--retry", nargs="+", metavar="ID", help="set ids back to pending")
@@ -169,7 +234,12 @@ def main():
     try:
         libs = rc.get_libraries()
         lib = choose_library(libs, a.library)
-        chosen = browse(lib)
+        if lib["title"] == "Serije":
+            label, items = choose_series(lib, a.filter)
+            chosen = browse(lib, label, items=items)
+        else:
+            label, ids = choose_show_filter(lib, a.filter)
+            chosen = browse(lib, label, ids)
     except rc.RtvError as e:
         sys.exit(str(e))
     except (KeyboardInterrupt, EOFError):

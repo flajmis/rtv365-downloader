@@ -26,6 +26,14 @@ DOWNLOAD_DIR = Path(os.environ.get("RTV_DOWNLOAD_DIR", BASE_DIR / "rtv"))
 HIDDEN_LIBRARIES = {"Reklame", "Napovedniki", "Nedefinirano", "Priporočamo"}
 LIBRARY_DIRS = {"Dokumentarne": "dokumentarci", "Serije": "serije", "Filmi": "filmi"}
 
+# Second filter layer: per library, (label, comma-separated showIds). "All" is always offered first.
+SHOW_FILTERS = {
+    "Dokumentarne": [("Tuji dokumentarci", "173250864"),
+                     ("Dokumentarci – kulturno-umetniški", "7897792")],
+    "Filmi": [("Slovenski filmi", "173251077,236"),
+              ("Tuji filmi", "173250867")],
+}
+
 STATUS_ORDER = {"downloading": 0, "pending": 1, "failed": 2, "expired": 3, "downloaded": 4}
 
 
@@ -75,12 +83,51 @@ def get_libraries():
     return out
 
 
-def search(show_type_id, page=1, page_size=30):
+def search(show_type_id, page=1, page_size=30, show_ids=None):
     """Newest-first page (1-based here; the API itself is 0-based) of one library
     -> (recordings, total_hits)."""
+    extra = {"showId": show_ids} if show_ids else {}
     r = api_get("/ava/getSearch2", showTypeId=show_type_id, sort="date", order="desc",
-                pageSize=page_size, pageNumber=page - 1)
+                pageSize=page_size, pageNumber=page - 1, **extra)
     return r.get("recordings", []), int(r.get("meta", {}).get("hits", 0))
+
+
+def fetch_all(show_type_id, show_ids=None):
+    """Every recording of a library (newest first), fetched 100 at a time."""
+    out, page = [], 1
+    while True:
+        recs, hits = search(show_type_id, page, 100, show_ids)
+        out += recs
+        if not recs or len(out) >= hits:
+            return out
+        page += 1
+
+
+_SEASON_RE = re.compile(r"\s*\(([IVX]+)\.?\)")
+_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
+
+
+def series_name(rec):
+    """Series name with any season marker like ' (II.)' removed, so seasons group together."""
+    return _SEASON_RE.sub("", rec.get("showName") or rec.get("title") or "?", count=1).strip()
+
+
+def _episode_key(rec):
+    m = _SEASON_RE.search(rec.get("showName") or "") or _SEASON_RE.search(rec.get("title") or "")
+    season = _ROMAN.get(m.group(1), 1) if m else 1
+    e = re.match(r"\s*(\d+)\s*/", rec.get("episode") or "")
+    return season, int(e.group(1)) if e else 9999, rec.get("broadcastDate") or ""
+
+
+def group_series(recs):
+    """[(series name, [episodes in watch order])], series with the newest episode first."""
+    groups = {}
+    for r in recs:
+        groups.setdefault(series_name(r), []).append(r)
+    for eps in groups.values():
+        eps.sort(key=_episode_key)
+    return sorted(groups.items(),
+                  key=lambda g: max(e.get("broadcastDate") or "" for e in g[1]), reverse=True)
 
 
 def recording_url(rec):
