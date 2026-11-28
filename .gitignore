@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Runtime state
+queue.json
+*.lock
+*.log
+
+# Downloads
+*.mp4
+*.mkv
+*.ts
+*.part
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Download output
+rtv/
