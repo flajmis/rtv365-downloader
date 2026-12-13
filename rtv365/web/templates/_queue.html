@@ -1,0 +1,53 @@
+<div class="bar">
+  {% for k, n in counts.items() %}<span class="st {{ k }}">{{ k }}: {{ n }}</span> {% endfor %}
+  <span class="grow"></span>
+  {% if not w.running %}
+    <span class="muted">Worker not running here (a separate rtv_worker.py may be active).</span>
+    <button data-post="{{ url_for('worker_action', action='start') }}">Start worker</button>
+  {% elif w.paused %}
+    <span class="st failed">paused</span> <button data-post="{{ url_for('worker_action', action='resume') }}">Resume</button>
+  {% else %}
+    <button data-post="{{ url_for('worker_action', action='pause') }}">Pause</button>
+  {% endif %}
+  {% if counts.failed or counts.expired %}<button data-post="{{ url_for('retry_failed') }}">Retry all failed</button>{% endif %}
+</div>
+
+{% if w.current %}
+<div class="card">
+  <strong>{{ w.current.title }}</strong> <span class="muted">{{ w.current.note }}</span>
+  <div class="bar2"><div style="width: {{ w.current.percent or 0 }}%"></div></div>
+  <span class="muted">
+    {% if w.current.percent is not none %}{{ '%.1f'|format(w.current.percent) }}%{% else %}…{% endif %}
+    {% if w.current.speed %} · {{ w.current.speed }}{% endif %}
+    {% if w.current.eta is not none %} · ETA {{ w.current.eta|eta }}{% endif %}
+    {% if w.current.size %} · {{ w.current.size|size }}{% endif %}
+  </span>
+  <button data-post="{{ url_for('worker_action', action='cancel') }}" data-confirm="Cancel this download?">Cancel</button>
+</div>
+{% endif %}
+
+<table>
+  <tr><th>Title</th><th>Library</th><th>Status</th><th>Quality</th><th>Expires</th><th>Info</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</td><td>{{ r.library }}</td>
+    <td><span class="st {{ r.status }}">{{ r.status }}</span></td>
+    <td>
+      {% if r.status == 'pending' %}
+      <select data-change-post="{{ url_for('queue_quality', rec_id=r.id) }}">
+        <option value="" {{ 'selected' if not r.options.quality and not r.options.audio }}>default</option>
+        {% for q in QUALITIES %}<option value="{{ q }}" {{ 'selected' if r.options.quality == q }}>max {{ q }}p</option>{% endfor %}
+        <option value="audio" {{ 'selected' if r.options.audio }}>audio (mp3)</option>
+      </select>
+      {% else %}<span class="muted">{{ r.options|qlabel }}</span>{% endif %}
+    </td>
+    <td>{{ r.expirationDate|exp }}</td>
+    <td class="muted small">{{ r.error or r.file or '' }}</td>
+    <td class="actions">
+      {% if r.status == 'pending' %}<button data-post="{{ url_for('queue_action', rec_id=r.id, action='top') }}">Next</button>{% endif %}
+      {% if r.status in ('failed', 'expired') %}<button data-post="{{ url_for('queue_action', rec_id=r.id, action='retry') }}">Retry</button>{% endif %}
+      {% if r.status != 'downloading' %}<button class="danger" data-post="{{ url_for('queue_action', rec_id=r.id, action='remove') }}" data-confirm="Remove from queue? (the file is kept)">Remove</button>{% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">Queue is empty. <a href="{{ url_for('browse') }}">Browse</a> to add videos.</td></tr>{% endfor %}
+</table>

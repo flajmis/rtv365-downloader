@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Browse</h1>
+<p class="tabs">
+  {% for l in libs %}<a href="{{ url_for('browse', lib=l.id) }}" class="{{ 'on' if lib and lib.id == l.id }}">{{ l.title }}</a>{% endfor %}
+</p>
+{% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+{% if not lib and not error %}<p class="muted">Pick a library above.</p>{% endif %}
+
+{% if lib %}
+<form method="get" class="bar">
+  <input type="hidden" name="lib" value="{{ lib.id }}">
+  {% if series is not none %}<input type="hidden" name="series" value="{{ series }}">{% endif %}
+  {% if filters %}
+  <select name="filter" onchange="this.form.submit()">
+    <option value="">All</option>
+    {% for label, ids in filters %}<option value="{{ ids }}" {{ 'selected' if filt == ids }}>{{ label }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label class="inline">Sort
+    <select name="sort" onchange="this.form.elements.order.value=''; this.form.submit()">
+      {% for k, label in sorts.items() %}<option value="{{ k }}" {{ 'selected' if sort == k }}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="order" onchange="this.form.submit()">
+      <option value="" {{ 'selected' if not order }}>{{ '↓ descending' if eff_order == 'desc' else '↑ ascending' }} (default)</option>
+      <option value="asc" {{ 'selected' if order == 'asc' }}>↑ ascending</option>
+      <option value="desc" {{ 'selected' if order == 'desc' }}>↓ descending</option>
+    </select>
+  </label>
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Filter series…' if lib.title == 'Serije' and series is none else 'Search in ' ~ lib.title ~ '…' }}">
+  <button class="primary">Search</button>
+  {% if series is not none %}<a href="{{ url_for('browse', lib=lib.id) }}">← all series</a>{% endif %}
+</form>
+
+{% if series_list is not none %}
+  <table>
+    <tr><th>Series</th><th>Episodes</th><th>Latest</th><th>Earliest expiry</th></tr>
+    {% for name, n, last, exp, _ in series_list %}
+    <tr><td><a href="{{ url_for('browse', lib=lib.id, series=name) }}">{{ name }}</a></td><td>{{ n }}</td><td>{{ last }}</td><td>{{ exp if exp != '9999' else '' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No series found.</td></tr>{% endfor %}
+  </table>
+{% else %}
+  <p class="muted">{{ hits }} result(s){% if series is none %} · page {{ page }}/{{ pages }}{% else %} · {{ series }}{% endif %}</p>
+  <form method="post" action="{{ url_for('queue_add') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="lib" value="{{ lib.id }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <table>
+      <tr><th><input type="checkbox" data-toggle-all title="select all selectable"></th><th>Title</th><th>Date</th><th>Length</th><th>Expires</th><th>Status</th></tr>
+      {% for r in recs %}
+      {% set st = status.get(r.id|string) %}
+      <tr>
+        <td>{% if not st %}<input type="checkbox" name="id" value="{{ r.id }}">{% endif %}</td>
+        <td><a href="{{ rec_url(r) }}" target="_blank" rel="noopener noreferrer" title="{{ r.description|snippet }}">{{ r.title }}</a>{% if r.showName and r.showName not in r.title %} <span class="muted">— {{ r.showName }}</span>{% endif %}{% if r.episode %} <span class="muted">{{ r.episode }}</span>{% endif %}</td>
+        <td class="nw">{{ (r.broadcastDate or '')[:10] }}</td>
+        <td class="nw">{{ r.duration|dur }}</td>
+        <td class="nw">{{ r.expirationDate|exp }}</td>
+        <td>{% if st %}<span class="st {{ st }}">{{ st }}</span>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">Nothing found.</td></tr>{% endfor %}
+    </table>
+    <div class="addbar">
+      <label>Quality
+        <select name="quality">
+          <option value="">Default ({{ default_quality() }})</option>
+          {% for q in QUALITIES %}<option value="{{ q }}">max {{ q }}p</option>{% endfor %}
+          <option value="audio">Audio only (mp3)</option>
+        </select>
+      </label>
+      <span class="grow muted">Tick videos above, pick a quality, then add them.</span>
+      <button class="primary">＋ Add selected to queue</button>
+    </div>
+  </form>
+  {% if series is none and pages > 1 %}
+  <p class="pager">
+    {% if page > 1 %}<a href="{{ url_for('browse', lib=lib.id, q=q or None, filter=filt or None, sort=sort, order=order or None, page=page-1) }}">← newer</a>{% endif %}
+    {% if page < pages %}<a href="{{ url_for('browse', lib=lib.id, q=q or None, filter=filt or None, sort=sort, order=order or None, page=page+1) }}">older →</a>{% endif %}
+  </p>
+  {% endif %}
+{% endif %}
+{% endif %}
+{% endblock %}

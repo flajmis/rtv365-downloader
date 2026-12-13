@@ -1,0 +1,12 @@
+# Example systemd user unit: copy to ~/.config/systemd/user/rtv-web.service, adjust the paths, then
+#   systemctl --user daemon-reload && systemctl --user enable --now rtv-web
+[Unit]
+Description=RTV 365 downloader web interface
+
+[Service]
+WorkingDirectory=%h/Public/rtv365_downloader
+ExecStart=%h/Public/rtv365_downloader/.venv/bin/python rtv_web.py
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

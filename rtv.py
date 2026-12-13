@@ -9,7 +9,11 @@ import argparse
 import re
 import sys
 
+import threading
+
 import rtv_common as rc
+from rtv365 import registry
+from rtv365.downloaders.base import Progress
 
 
 def main():
@@ -34,7 +38,8 @@ def main():
         meta = rc.api_get(f"/ava/getRecordingDrm/{rec_id}")
         name = rc.safe_name(meta.get("title") or meta.get("showName") or rec_id)
         print(f"Video title: {name}  ({meta.get('mediaType')}, {meta.get('duration')} s)")
-        out = rc.download(rec_id, name, audio=a.audio, quality=a.quality)
+        out = registry.downloader_for({"kind": "hls"}).download(
+            {"id": rec_id}, name, {"audio": a.audio, "quality": a.quality}, Progress(), threading.Event())
     except rc.RtvError as e:
         sys.exit(str(e))
     print(f"Download complete! -> {out}")

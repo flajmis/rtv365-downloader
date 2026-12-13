@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}RTV 365 downloader{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-csrf="{{ csrf }}">
+<header>
+  <strong>RTV 365</strong>
+  <nav>
+    <a href="{{ url_for('browse') }}" class="{{ 'on' if nav == 'browse' }}">Browse</a>
+    <a href="{{ url_for('queue_page') }}" class="{{ 'on' if nav == 'queue_page' }}">Queue</a>
+    <a href="{{ url_for('config_page') }}" class="{{ 'on' if nav == 'config_page' }}">Config</a>
+    <a href="{{ url_for('logs_page') }}" class="{{ 'on' if nav == 'logs_page' }}">Logs</a>
+  </nav>
+</header>
+<main>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}<p class="flash {{ cat }}">{{ msg }}</p>{% endfor %}
+  {% block body %}{% endblock %}
+</main>
+<footer>rtv365 {{ version }}</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -4,29 +4,14 @@
   python3 rtv_worker.py [--once] [-q HEIGHT] [--audio]
 
 Rows stay in queue.json afterwards with status downloaded/failed/expired.
+The web app (rtv_web.py) runs the same worker in the background; only one can run at a time.
 """
 import argparse
-import fcntl
 import sys
 
-import rtv_common as rc
-
-
-def claim_next():
-    """Mark the oldest pending row as downloading and return a copy (None if nothing is left)."""
-    with rc.locked_queue() as rows:
-        for r in rows:
-            if r["status"] == "pending":
-                r["status"] = "downloading"
-                return dict(r)
-    return None
-
-
-def finish(rec_id, **fields):
-    with rc.locked_queue() as rows:
-        for r in rows:
-            if r["id"] == rec_id:  # row may have been removed by the user meanwhile
-                r.update(fields)
+from rtv365 import downloaders  # noqa: F401  (registers downloaders)
+from rtv365.core import config
+from rtv365.worker import Worker
 
 
 def main():
@@ -36,43 +21,18 @@ def main():
     ap.add_argument("--audio", action="store_true", help="extract audio only (mp3)")
     a = ap.parse_args()
 
-    lock = open(rc.WORKER_LOCK, "a")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    w = Worker()
+    if not w.acquire():
         sys.exit("Another worker is already running.")
-
-    with rc.locked_queue() as rows:  # we hold the worker lock, so 'downloading' rows are stale
-        for r in rows:
-            if r["status"] == "downloading":
-                r["status"] = "pending"
-
-    done = 0
-    while True:
-        row = claim_next()
-        if not row:
-            break
-        print(f"\n[{row['id']}] {row['title']}  ->  rtv/{row['library']}/")
-        try:
-            if rc.is_expired(row.get("expirationDate")):
-                raise rc.RtvError("Recording has expired.", expired=True)
-            base = rc.DOWNLOAD_DIR / row["library"] / rc.safe_name(row["title"])
-            if any(base.parent.glob(base.name + ".*")):  # same name already on disk
-                base = base.with_name(f"{base.name}_{row['id']}")
-            out = rc.download(row["id"], base, audio=a.audio, quality=a.quality)
-        except rc.RtvError as e:
-            print(f"  FAILED: {e}")
-            finish(row["id"], status="expired" if e.expired else "failed", error=str(e))
-        except KeyboardInterrupt:
-            finish(row["id"], status="pending")
-            sys.exit("\nInterrupted; video put back to pending.")
-        else:
-            print(f"  Done: {out}")
-            finish(row["id"], status="downloaded", downloaded_at=rc.now_str(),
-                   file=str(out), error=None)
-            done += 1
-        if a.once:
-            break
+    opts = w.default_options()
+    if a.quality:
+        opts["quality"] = a.quality
+    if a.audio:
+        opts["audio"] = True
+    try:
+        done = w.run_queue(opts, once=a.once)
+    except KeyboardInterrupt:
+        sys.exit("\nInterrupted; video put back to pending.")
     print(f"\nFinished. Downloaded {done} video(s).")
 
 

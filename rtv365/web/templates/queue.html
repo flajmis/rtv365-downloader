@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Queue</h1>
+<div id="live" data-poll="{{ url_for('queue_partial') }}" data-every="2000">{% include "_queue.html" %}</div>
+{% endblock %}
