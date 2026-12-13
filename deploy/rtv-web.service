@@ -7,6 +7,8 @@ Description=RTV 365 downloader web interface
 WorkingDirectory=%h/Public/rtv365_downloader
 ExecStart=%h/Public/rtv365_downloader/.venv/bin/python rtv_web.py
 Restart=on-failure
+# retry until the listen address (e.g. Tailscale) exists at boot
+RestartSec=5
 
 [Install]
 WantedBy=default.target

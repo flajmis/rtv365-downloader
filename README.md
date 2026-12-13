@@ -29,8 +29,41 @@ The same data is available as JSON: `/api/status`, `/api/queue`, `/api/libraries
 - The download worker runs inside the web app (`--no-worker` or `autostart_worker: false` disables it). The CLI worker `rtv_worker.py` still works, but only one worker can run at a time (`worker.lock`).
 - By default it listens on `127.0.0.1` only. To reach it from the LAN set `web_host` (e.g. `0.0.0.0`) **and** a `web_token`; the app refuses to start otherwise. The token is sent as a cookie (log in once) or as `Authorization: Bearer <token>`. There is no HTTPS, so use it only on a trusted network or behind a reverse proxy.
 - All state-changing requests need a CSRF token, and in local-only mode requests with a foreign `Host` header are rejected (DNS-rebinding protection).
-- Settings marked "restart" on the Config page need a restart of `rtv_web.py`. To run it as a service see `deploy/rtv-web.service`.
+- Settings marked "restart" on the Config page need a restart of `rtv_web.py`. To run it as a service see [Start at boot](#start-at-boot).
 - Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest tests`.
+
+### Start at boot
+
+`deploy/rtv-web.service` is a systemd user unit. It assumes the project is in `~/Public/rtv365_downloader` with its `.venv`; adjust the paths if not.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/rtv-web.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now rtv-web
+loginctl enable-linger "$USER"        # start at boot, without anyone logging in
+```
+
+Stop any copy you started by hand first, as the port can only be used once.
+
+```bash
+systemctl --user status rtv-web       # is it running?
+systemctl --user restart rtv-web      # after changing code or config
+journalctl --user -u rtv-web -e       # errors (requests are logged to web.log)
+```
+
+### Access over Tailscale
+
+To reach the web interface from your other devices, set these in `config.json`, then restart:
+
+```json
+{
+  "web_host": "100.x.y.z",
+  "web_token": "a-long-random-string"
+}
+```
+
+`web_host` is the machine's Tailscale address (`tailscale ip -4`); a token can be generated with `python3 -c "import secrets; print(secrets.token_urlsafe(16))"`. Open `http://100.x.y.z:8765/` (or use the machine's MagicDNS name) and enter the token. The app then listens on that address only, so `127.0.0.1` and the LAN no longer reach it.
 
 ### Extending (e.g. torrents)
 
